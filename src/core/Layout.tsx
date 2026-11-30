@@ -65,7 +65,7 @@ export function ModuleLayout({ mod }: { mod: AppModule }) {
             <main className="px-4 pb-28 pt-2 md:pb-10 md:pt-6">
               {isLocal && (
                 <div className="no-print mb-3 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
-                  {__DEMO__ ? 'Versión de prueba con datos inventados. Puedes tocarlo todo: al recargar la página vuelve a estar como al principio.' : 'Modo local: los datos se guardan solo en este navegador. Configura un proveedor (hoy Supabase) para tener cuentas y sincronizar.'}
+                  {__DEMO__ ? 'Versión de prueba con datos inventados y sin inicio de sesión (la versión real pide cuenta y se puede proteger con una app de autenticación). Puedes tocarlo todo: al recargar vuelve a estar como al principio.' : 'Modo local: los datos se guardan solo en este navegador. Configura un proveedor (hoy Supabase) para tener cuentas y sincronizar.'}
                 </div>
               )}
               <Outlet />

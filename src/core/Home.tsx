@@ -69,7 +69,7 @@ export function Home() {
 
       {isLocal && (
         <p className="mt-4 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
-          {__DEMO__ ? 'Versión de prueba con datos inventados. Puedes tocarlo todo: al recargar la página vuelve a estar como al principio.' : 'Modo local: los datos se guardan solo en este navegador.'}
+          {__DEMO__ ? 'Versión de prueba con datos inventados y sin inicio de sesión (la versión real pide cuenta y se puede proteger con una app de autenticación). Puedes tocarlo todo: al recargar vuelve a estar como al principio.' : 'Modo local: los datos se guardan solo en este navegador.'}
         </p>
       )}
 

@@ -4,6 +4,8 @@ Una app web para organizar la vida diaria de un estudiante en un solo sitio: **u
 
 **▶ Probar la demo:** https://vitaliademo.diego-palomino1.workers.dev — sin cuenta y sin instalar nada. Los datos son inventados, se guardan solo en memoria y al recargar vuelven a estar como al principio.
 
+La demo se salta el inicio de sesión. La versión real pide una cuenta (Google o email y contraseña) y permite activar la verificación en dos pasos con una app de autenticación (Google Authenticator, Authy…): con ella activada, la base de datos no entrega ningún dato sin el código de 6 dígitos.
+
 <p>
   <img src="docs/capturas/inicio.webp" width="190" alt="Menú de inicio con los cuatro módulos">
   <img src="docs/capturas/economia.webp" width="190" alt="Economía: resumen del mes, liquidación y plan de ahorro">
