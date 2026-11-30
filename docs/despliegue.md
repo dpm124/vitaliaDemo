@@ -4,8 +4,8 @@ Hay dos formas de publicar la web:
 
 | Qué | Build command | Necesita |
 |---|---|---|
-| **Demo pública** (sin cuentas, datos inventados) | `npm run build:demo` | Nada más |
-| **App completa** (cuentas, 2FA, datos en la nube) | `npm run build` | Un proyecto de Supabase con los SQL de `supabase/` y las variables `VITE_*` |
+| **Demo pública** (sin cuentas, datos inventados) | `npm run build` (o `npm run build:demo`) | Nada más |
+| **App completa** (cuentas, 2FA, datos en la nube) | `npm run build:app` | Un proyecto de Supabase con los SQL de `supabase/` y las variables `VITE_*` |
 
 ## Variables de entorno
 
@@ -33,7 +33,7 @@ Montarlo desde cero:
 2. **Compute → Workers & Pages → Create application → Import a repository**. Conecta GitHub dando acceso solo a este repositorio.
 3. Ajustes:
    - *Project name*: el mismo que `name` en `wrangler.jsonc`.
-   - *Build command*: `npm run build` (o `npm run build:demo` para la demo, sin variables). *Deploy command*: `npx wrangler deploy`. *Root directory*: `/`.
+   - *Build command*: `npm run build` para la demo (sin variables) o `npm run build:app` para la app completa. *Deploy command*: `npx wrangler deploy`. *Root directory*: `/`.
    - *Build variables and secrets*: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (y las opcionales).
    - *Branch control*: producción = `main`.
 4. Despliega. Cada fusión a `main` vuelve a publicar sola.

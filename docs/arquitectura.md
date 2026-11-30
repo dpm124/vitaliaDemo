@@ -23,7 +23,7 @@ No hay servidor propio: toda la seguridad la pone la base de datos (RLS, `CHECK`
 | Pieza | Herramienta | Notas |
 |---|---|---|
 | Interfaz | React 19, React Router 7, TypeScript | SPA; rutas en `src/App.tsx` generadas desde los módulos |
-| Compilación | Vite 8 | `npm run build` → `dist/`. Modo demo con `DEMO=1` |
+| Compilación | Vite 8 | `npm run build` → demo en `dist/`; `npm run build:app` → app completa |
 | Estilos | Tailwind CSS 4 (PostCSS) + `src/index.css` | Estilo papel/acuarela, fuentes Fredoka (títulos) e Inter (texto) desde Google Fonts |
 | Gráficas | Recharts | Progreso de Salud, patrimonio, crecimiento de Eventos |
 | Iconos | lucide-react | Iconos de las pestañas; los logos de marca son imágenes en `public/brand/` |

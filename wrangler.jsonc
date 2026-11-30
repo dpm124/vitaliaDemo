@@ -1,10 +1,10 @@
 // Configuración de Cloudflare Workers para publicar la web (solo ficheros estáticos, sin código de servidor).
 // Otros hostings la ignoran: ver docs/despliegue.md, "Otro hosting".
 {
-  "name": "vitalia-demo",
+  "name": "vitaliademo",
   "compatibility_date": "2026-11-01",
-  // Demo pública: Build command `npm run build:demo` (sin variables). Para la app completa con Supabase,
-  // Build command `npm run build` y las variables VITE_* en Settings → Build → Build variables and secrets.
+  // En este repositorio `npm run build` genera la demo pública (sin variables). Para la app completa con Supabase,
+  // Build command `npm run build:app` y las variables VITE_* en Settings → Build → Build variables and secrets.
   "assets": {
     "directory": "./dist",
     // Cualquier ruta que no sea un fichero devuelve index.html, para que /privacidad funcione al abrirla directamente

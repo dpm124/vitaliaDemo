@@ -29,6 +29,7 @@ jobs:
       - name: Tests con cobertura mínima
         run: npm run coverage
       - run: npm run build
+      - run: npm run build:app
       - name: Dependencias sin vulnerabilidades altas o críticas
         run: npm audit --audit-level=high --omit=dev
 

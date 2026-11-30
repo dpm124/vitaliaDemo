@@ -2,7 +2,7 @@
 
 Una app web para organizar la vida diaria de un estudiante en un solo sitio: **universidad, dinero, gimnasio y un pequeño negocio de eventos**. Cada área es un módulo independiente que se elige en el menú de inicio. Se instala en el móvil como app (PWA).
 
-**▶ Probar la demo:** https://vitalia-demo.diego-palomino1.workers.dev — sin cuenta y sin instalar nada. Los datos son inventados, se guardan solo en memoria y al recargar vuelven a estar como al principio.
+**▶ Probar la demo:** https://vitaliademo.diego-palomino1.workers.dev — sin cuenta y sin instalar nada. Los datos son inventados, se guardan solo en memoria y al recargar vuelven a estar como al principio.
 
 <p>
   <img src="docs/capturas/inicio.webp" width="190" alt="Menú de inicio con los cuatro módulos">
@@ -56,12 +56,13 @@ npm run dev          # http://localhost:5173, modo local: sin cuentas, datos en 
 Otras órdenes:
 
 ```bash
-npm run build:demo   # la demo pública (dist/), sin backend y con datos inventados
-npm run typecheck && npm run lint && npm run coverage && npm run build
+npm run build        # la demo pública (dist/), sin backend y con datos inventados
+npm run build:app    # la app completa, que usa Supabase con las variables VITE_*
+npm run typecheck && npm run lint && npm run coverage
 supabase/tests/run.sh   # pruebas de RLS, necesita PostgreSQL 16 (ver docs/contribuir.md)
 ```
 
-Para la versión completa con cuentas, crea un proyecto en Supabase, ejecuta los SQL de `supabase/` y copia `.env.example` a `.env.local`. Ver [docs/despliegue.md](docs/despliegue.md).
+Para la versión completa con cuentas, crea un proyecto en Supabase, ejecuta los SQL de `supabase/`, copia `.env.example` a `.env.local` y compila con `npm run build:app`. Ver [docs/despliegue.md](docs/despliegue.md).
 
 ## Estructura
 
