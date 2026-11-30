@@ -1,0 +1,21 @@
+# Cabeceras de seguridad de la web. Lo leen tal cual Cloudflare (Workers y Pages) y Netlify.
+# En otro hosting hay que poner estas mismas cabeceras en su configuración (ver docs/despliegue.md, "Otro hosting").
+# Si cambias de proveedor de backend, ajusta connect-src de la CSP a su dominio.
+/*
+  Strict-Transport-Security: max-age=63072000; includeSubDomains; preload
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  Cross-Origin-Opener-Policy: same-origin
+
+# Los ficheros de /assets llevan un hash en el nombre: se pueden guardar en caché para siempre
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Iconos e imágenes de la marca: cambian poco, una semana de caché
+/icons/*
+  Cache-Control: public, max-age=604800
+/brand/*
+  Cache-Control: public, max-age=604800

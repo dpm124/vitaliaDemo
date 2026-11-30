@@ -1,0 +1,173 @@
+@import 'tailwindcss';
+
+@custom-variant dark {
+  @media (prefers-color-scheme: dark) {
+    &:not(:where([data-theme='light'], [data-theme='light'] *)) {
+      @slot;
+    }
+  }
+  &:where([data-theme='dark'], [data-theme='dark'] *) {
+    @slot;
+  }
+}
+
+@theme {
+  --font-sans: Inter, system-ui, sans-serif;
+  /* Títulos redondeados, como el rótulo de VITALIA */
+  --font-display: Fredoka, Inter, system-ui, sans-serif;
+
+  /* Marca Vitalia: papel, tinta azul marino y acuarela (azul, naranja, verde, rojo) */
+  --color-paper: #f7f4ee;
+  --color-ink: #23303f;
+  /* El color principal (antes índigo) pasa a ser el azul acuarela del logo: todas las clases indigo-* lo usan */
+  --color-indigo-50: #eef8fd;
+  --color-indigo-100: #d7eefa;
+  --color-indigo-200: #b2def4;
+  --color-indigo-300: #7cc8ec;
+  --color-indigo-400: #44ade0;
+  --color-indigo-500: #1f93cf;
+  --color-indigo-600: #1674ad;
+  --color-indigo-700: #135e8d;
+  --color-indigo-800: #154e73;
+  --color-indigo-900: #164260;
+  --color-indigo-950: #0e2a40;
+}
+
+/*
+  The default border color has changed to `currentcolor` in Tailwind CSS v4,
+  so we've added these compatibility styles to make sure everything still
+  looks the same as it did with Tailwind CSS v3.
+
+  If we ever want to remove these styles, we need to add an explicit border
+  color utility to any element that depends on these defaults.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+
+/* Tarjeta de papel: blanco cálido, sombra suave y esquinas un poco irregulares, como recortadas a mano */
+@utility card {
+  @apply bg-[#fffdf9] p-4 shadow-[0_1px_2px_rgb(35_48_63/.06),0_10px_24px_-14px_rgb(35_48_63/.28)] ring-1 ring-[#ebe4d8] dark:bg-slate-900 dark:shadow-none dark:ring-slate-800;
+  border-radius: 1.05rem 1.2rem 1rem 1.25rem / 1.2rem 1rem 1.25rem 1.05rem;
+}
+
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 font-medium transition active:scale-[.98] disabled:opacity-50;
+}
+
+@utility btn-primary {
+  @apply btn bg-indigo-600 text-white hover:bg-indigo-500;
+}
+
+@utility btn-ghost {
+  @apply btn bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700;
+}
+
+@utility btn-danger {
+  @apply btn bg-rose-50 text-rose-600 hover:bg-rose-100 dark:bg-rose-950/50 dark:text-rose-400;
+}
+
+@utility input {
+  @apply w-full rounded-xl border-0 bg-slate-100 px-3 py-2.5 outline-hidden ring-indigo-500 focus:ring-2 dark:bg-slate-800;
+}
+
+@utility label {
+  @apply mb-1 block text-sm font-medium text-slate-500 dark:text-slate-400;
+}
+
+@utility chip {
+  @apply whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium transition;
+}
+
+@utility muted {
+  @apply text-slate-500 dark:text-slate-400;
+}
+
+@layer base {
+  /* controles nativos (fecha, barras de desplazamiento) del mismo modo que la app */
+  :root { color-scheme: light dark; }
+  :root[data-theme='light'] { color-scheme: light; }
+  :root[data-theme='dark'] { color-scheme: dark; }
+  html { -webkit-tap-highlight-color: transparent; }
+  body { @apply bg-paper text-ink antialiased dark:bg-slate-950 dark:text-slate-100; }
+  h1, h2 { font-family: var(--font-display); letter-spacing: 0; }
+  input, select, textarea { @apply text-base; }
+  /* Tailwind 4 ya no pone el cursor de mano en los botones: lo recuperamos */
+  button:not(:disabled), [role='button']:not(:disabled) { cursor: pointer; }
+}
+@media print {
+  .no-print { display: none !important; }
+  body { background: white; color: black; }
+  .card { box-shadow: none; }
+}
+
+/* Rótulo VITALIA: letras de tinta con un trazo de acuarela desplazado detrás */
+.brand-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+.brand-title span { text-shadow: 0.07em 0.06em 0 var(--c); }
+
+/*
+  Cada área tiene su color predominante: Economía amarillo/naranja, Salud rojo, Uni verde (los del logo), Eventos rosa y vino.
+  Dentro de un módulo, la escala indigo-* (el color principal) pasa a ser la de su área.
+*/
+[data-module='economy'] {
+  --color-indigo-50: #fffbeb;
+  --color-indigo-100: #fef3c7;
+  --color-indigo-200: #fde68a;
+  --color-indigo-300: #fcd34d;
+  --color-indigo-400: #fbbf24;
+  --color-indigo-500: #f59e0b;
+  --color-indigo-600: #b45309;
+  --color-indigo-700: #92400e;
+  --color-indigo-800: #78350f;
+  --color-indigo-900: #5f2b0c;
+  --color-indigo-950: #3a1804;
+}
+[data-module='health'] {
+  --color-indigo-50: #fef2f2;
+  --color-indigo-100: #fee2e2;
+  --color-indigo-200: #fecaca;
+  --color-indigo-300: #fca5a5;
+  --color-indigo-400: #f87171;
+  --color-indigo-500: #ef4444;
+  --color-indigo-600: #dc2626;
+  --color-indigo-700: #b91c1c;
+  --color-indigo-800: #991b1b;
+  --color-indigo-900: #7f1d1d;
+  --color-indigo-950: #450a0a;
+}
+[data-module='uni'] {
+  --color-indigo-50: #f0fdf4;
+  --color-indigo-100: #dcfce7;
+  --color-indigo-200: #bbf7d0;
+  --color-indigo-300: #86efac;
+  --color-indigo-400: #4ade80;
+  --color-indigo-500: #22c55e;
+  --color-indigo-600: #15803d;
+  --color-indigo-700: #166534;
+  --color-indigo-800: #14532d;
+  --color-indigo-900: #14432a;
+  --color-indigo-950: #052e16;
+}
+[data-module='events'] {
+  --color-indigo-50: #fdf2f8;
+  --color-indigo-100: #fce7f3;
+  --color-indigo-200: #fbcfe8;
+  --color-indigo-300: #f9a8d4;
+  --color-indigo-400: #f472b6;
+  --color-indigo-500: #db2777;
+  --color-indigo-600: #9f1239;
+  --color-indigo-700: #881337;
+  --color-indigo-800: #701a35;
+  --color-indigo-900: #5c1630;
+  --color-indigo-950: #3b0a1d;
+}

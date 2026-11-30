@@ -1,0 +1,22 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    # espera 7 días antes de proponer versiones recién publicadas (paquetes maliciosos o inestables)
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      # parches y versiones menores juntos; cada versión mayor (p. ej. Tailwind 3 -> 4) llega en su propio PR,
+      # porque puede romper la compilación y hay que revisarla aparte
+      menores:
+        patterns: ['*']
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
