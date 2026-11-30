@@ -4,7 +4,7 @@ Una app web para organizar la vida diaria de un estudiante en un solo sitio: **u
 
 **▶ Probar la demo:** https://vitaliademo.diego-palomino1.workers.dev — sin cuenta y sin instalar nada. Los datos son inventados, se guardan solo en memoria y al recargar vuelven a estar como al principio.
 
-La demo se salta el inicio de sesión. La versión real pide una cuenta (Google o email y contraseña) y permite activar la verificación en dos pasos con una app de autenticación (Google Authenticator, Authy…): con ella activada, la base de datos no entrega ningún dato sin el código de 6 dígitos.
+La demo se salta el inicio de sesión. Lo que tiene la versión real (cuentas con Google o email, verificación en dos pasos…) está explicado en [La versión real](#la-versión-real).
 
 <p>
   <img src="docs/capturas/inicio.webp" width="190" alt="Menú de inicio con los cuatro módulos">
@@ -13,6 +13,22 @@ La demo se salta el inicio de sesión. La versión real pide una cuenta (Google 
   <img src="docs/capturas/uni.webp" width="190" alt="Universidad: próximos exámenes y entregas">
   <img src="docs/capturas/eventos.webp" width="190" alt="Eventos: cobros, músicos y lo libre para gastar">
 </p>
+
+## La versión real
+
+Vitalia nació para **uso personal**: la uso a diario con mis datos reales de la universidad, mis cuentas y el gimnasio. Por eso la versión real y su repositorio de trabajo son **privados**, y aquí solo se publica una copia del código con una demo de datos inventados. Cuando tenga tiempo me gustaría prepararla para que la pueda usar cualquiera.
+
+Lo que tiene la versión real y la demo se salta:
+
+- **Cuentas de usuario** con Supabase Auth: entrar con **Google** o con **email y contraseña** (12 caracteres o más con minúsculas, mayúsculas, números y símbolos, y que no sea una contraseña común). Confirmación del email al registrarse y recuperación de contraseña con un enlace de un solo uso.
+- **Verificación en dos pasos (2FA)** con una app de autenticación como Google Authenticator o Authy (códigos TOTP de 6 dígitos). Cada usuario decide si la activa. Si la activa, la base de datos no entrega ningún dato hasta que la sesión se verifica con el código.
+- **Sesiones**: se cierran solas tras 30 minutos sin uso, y cerrar sesión o cambiar la contraseña cierra todas las sesiones abiertas.
+- **Multiusuario de verdad**: cada usuario solo ve sus datos, y eso lo garantiza PostgreSQL con RLS, no la interfaz.
+- **Tus datos son tuyos**: descargar todo en JSON (se puede volver a importar) o Excel, y borrar la cuenta con todos sus datos desde la propia app.
+- **Copia opcional a Google Sheets** de los datos del gimnasio, de solo lectura, con una clave personal que se puede revocar en cualquier momento (en la base de datos solo se guarda su huella SHA-256).
+- **Página de privacidad** que explica qué datos se guardan y dónde.
+- Se **instala en el móvil** como app (PWA). Más adelante, una APK de Android con Capacitor.
+- Todo en **planes gratuitos**: Supabase Free (PostgreSQL en la UE) y Cloudflare Workers Free.
 
 ## Qué hace
 
