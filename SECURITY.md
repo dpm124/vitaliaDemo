@@ -36,6 +36,10 @@ Nunca se usa la clave `service_role` en la web ni se guarda en el repositorio.
 
 Las pruebas de la base de datos (`supabase/tests/rls_test.sql`) comprueban, entre otras cosas: que un usuario no ve ni modifica datos de otro (también en Salud), que la clave de Google Sheets solo lee los datos de su dueño y que una clave inventada no lee nada, que no puede enlazar sus filas a las de otro, que sin sesión no hay acceso, que con 2FA activada una sesión sin verificar no ve nada, y que borrar la cuenta borra todo lo suyo y nada de los demás.
 
+## Demo pública
+
+La demo (`npm run build`) no usa Supabase ni cuentas. Sus datos son inventados (`demo/seed.json`) y viven solo en la memoria de la pestaña (`src/core/backend/demo.ts`): no se escriben en `localStorage` ni se envían a ningún servidor, y al recargar vuelven los de partida. Tiene las mismas cabeceras de seguridad que la app completa.
+
 ## Ajustes que hay que activar en Supabase (plan Free)
 
 **Authentication → Sign In / Providers**
