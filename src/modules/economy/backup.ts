@@ -1,7 +1,9 @@
 import type { ModuleBackup } from '../../core/download'
 import { exportData } from './importExport'
 import { loadAll, type Data } from './store'
-import { POSITION_TYPES } from './types'
+import { POSITION_TYPES, RETURN_STATUS } from './types'
+import { accounts, sharesOf } from './owed'
+import { isInvestment, positionPerf, safeYields } from './wealth'
 
 const KIND = { income: 'Ingreso', expense: 'Gasto' } as const
 
@@ -19,8 +21,8 @@ export const economyBackup: ModuleBackup = {
     return [
       {
         name: 'Movimientos',
-        columns: ['Fecha', 'Libreta', 'Tipo', 'Categoría', 'Concepto', 'Importe (€)', 'Fijo', 'Pago de deuda'],
-        rows: byDate(d.transactions).map((t) => [t.date, eco.get(t.economy_id), KIND[t.kind], t.category_id ? cat.get(t.category_id) : '', t.description, Number(t.amount), t.is_fixed, t.is_debt_payment === true]),
+        columns: ['Fecha', 'Libreta', 'Tipo', 'Categoría', 'Concepto', 'Importe (€)', 'Fijo', 'Pago de deuda', 'Nota', 'Te deben o te devuelven (€)', 'Quién'],
+        rows: byDate(d.transactions).map((t) => [t.date, eco.get(t.economy_id), KIND[t.kind], t.category_id ? cat.get(t.category_id) : '', t.description, Number(t.amount), t.is_fixed, t.is_debt_payment === true, t.notes ?? '', Number(t.owed_amount) || 0, t.kind === 'income' ? (t.owed_by ?? '') : sharesOf(t).map((x) => `${x.person || 'Sin nombre'} ${Number(x.amount)} €${x.paid_at ? ' (pagado)' : ''}`).join(', ')]),
       },
       {
         name: 'Fijos cada mes',
@@ -29,8 +31,24 @@ export const economyBackup: ModuleBackup = {
       },
       {
         name: 'Patrimonio',
-        columns: ['Entidad', 'Posición', 'Tipo', 'Saldo (€)', 'Actualizado', 'Notas'],
-        rows: d.positions.map((p) => [ent.get(p.entity_id), p.label, POSITION_TYPES[p.type]?.label ?? p.type, Number(p.balance), p.updated_at?.slice(0, 10), p.notes]),
+        columns: ['Entidad', 'Posición', 'Tipo', 'Saldo (€)', 'Actualizado', 'Has metido (€)', 'Beneficio (€)', 'Rentabilidad (%)', 'Notas'],
+        rows: d.positions.map((p) => {
+          const x = POSITION_TYPES[p.type] && isInvestment(p) ? positionPerf(p, d.snapshots, d.wealth_moves ?? []) : null
+          const interest = x || !POSITION_TYPES[p.type] ? 0 : safeYields(p, d.wealth_moves ?? [])
+          return [ent.get(p.entity_id), p.label, POSITION_TYPES[p.type]?.label ?? p.type, Number(p.balance), p.updated_at?.slice(0, 10), x ? x.contributed : '', x ? x.gain : interest || '', x?.pct != null ? Math.round(x.pct * 1000) / 10 : '', p.notes]
+        }),
+      },
+      {
+        name: 'Traspasos y rendimientos',
+        columns: ['Fecha', 'Tipo', 'Sale de / lo genera', 'Llega a', 'Importe (€)', 'Nota', 'También en Movimientos'],
+        rows: byDate(d.wealth_moves ?? []).map((m) => {
+          const where = (id: string | null, none: string) => {
+            const p = id ? pos.get(id) : undefined
+            return p ? [ent.get(p.entity_id), p.label || POSITION_TYPES[p.type]?.label].filter(Boolean).join(' · ') : none
+          }
+          const kind = m.kind === 'transfer' ? 'Traspaso' : m.kind === 'yield' ? 'Rendimiento' : 'Lo que tenías al empezar'
+          return [m.date, kind, m.kind === 'opening' ? '' : where(m.from_position_id, 'Fuera'), where(m.to_position_id, m.kind === 'yield' ? 'La misma cuenta' : 'Fuera'), Number(m.amount), m.notes, !!m.tx_id]
+        }),
       },
       {
         name: 'Historial de saldos',
@@ -38,6 +56,29 @@ export const economyBackup: ModuleBackup = {
         rows: byDate(d.snapshots).map((s) => {
           const p = pos.get(s.position_id)
           return [s.date, p ? ent.get(p.entity_id) : '', p?.label, Number(s.balance)]
+        }),
+      },
+      {
+        name: 'Lo que me deben',
+        columns: ['Persona', 'Pendiente de sus gastos (€)', 'Te ha pagado en total (€)', 'A su favor sin asignar (€)', 'Te debe ahora (€)'],
+        rows: accounts(d.transactions).map((a) => [a.person || 'Sin nombre', a.owed, a.paid, a.credit, a.balance]),
+      },
+      {
+        name: 'Listas de cobro',
+        columns: ['Fecha', 'Lista', 'Para', 'Concepto', 'Fecha del concepto', 'Importe (€)', 'Enlace', 'Pagada el'],
+        rows: byDate(d.bills ?? []).flatMap((b) =>
+          (d.bill_items ?? [])
+            .filter((i) => i.bill_id === b.id)
+            .sort((x, y) => x.sort - y.sort)
+            .map((i) => [b.date, b.title, b.person, i.description, i.date ?? '', Number(i.amount), i.link, b.paid_at ?? '']),
+        ),
+      },
+      {
+        name: 'Devoluciones',
+        columns: ['Fecha de compra', 'Libreta', 'Qué devuelves', 'Tienda', 'Te devuelven (€)', 'Estado', 'Devolver antes del', 'Dónde devolverlo', 'Tramitada el', 'Dinero recibido el', 'Gasto enlazado', 'Nota'],
+        rows: byDate(d.returns ?? []).map((r) => {
+          const t = r.tx_id ? d.transactions.find((x) => x.id === r.tx_id) : undefined
+          return [r.date, eco.get(r.economy_id), r.description, r.store, Number(r.amount), RETURN_STATUS[r.status]?.label ?? r.status, r.deadline ?? '', r.place ?? '', r.sent_at ?? '', r.refunded_at ?? '', t ? `${t.description || 'Gasto'} (${t.date})` : 'Suelta', r.notes]
         }),
       },
       { name: 'Libretas', columns: ['Nombre', 'La paga otra persona', 'Quién'], rows: d.economies.map((e) => [e.name, e.settlement, e.settlement_label]) },

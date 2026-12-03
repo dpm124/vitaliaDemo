@@ -49,6 +49,8 @@ cats = [
     ('Material', 'expense', '#eab308', '📚'), ('Gimnasio', 'expense', '#14b8a6', '🏋️'),
     ('Trabajo', 'income', '#16a34a', '💼'), ('Eventos', 'income', '#d97706', '🎻'),
     ('Paga', 'income', '#0891b2', '👪'), ('Regalo', 'income', '#db2777', '🎁'),
+    ('Préstamo', 'expense', '#f59e0b', '🤝'), ('Regalo a medias', 'expense', '#f43f5e', '🎀'),
+    ('Inversión', 'income', '#ca8a04', '📈'),
 ]
 cat = {n: uid('cat', n) for n, *_ in cats}
 T['econ_categories'] = [
@@ -112,26 +114,103 @@ for back in range(5, -1, -1):
 add_tx('Personal', 'income', -40, 'Boda en la finca (mi parte)', 'Eventos', 180)
 add_tx('Personal', 'income', -12, 'Ceremonia civil (mi parte)', 'Eventos', 120)
 add_tx('Personal', 'income', -75, 'Regalo de cumpleaños', 'Regalo', 50)
-T['econ_transactions'] = sorted(tx, key=lambda r: r['date'])
 
-ents = [('Banco Norte', [('current', 'Cuenta nómina', 1450), ('savings', 'Cuenta ahorro', 3200)]),
-        ('Bróker Ejemplo', [('investment', 'Fondo indexado mundial', 2100), ('cash', 'Liquidez', 150)]),
-        ('Hucha de casa', [('cash', 'Efectivo', 85)])]
-T['econ_entities'], T['econ_positions'], T['econ_snapshots'] = [], [], []
-for s, (name, positions) in enumerate(ents):
+# Patrimonio. El fondo indexado se va llenando con un traspaso al mes desde la cuenta nómina
+# (aportado vs. beneficio); la cuenta ahorro da intereses y el fondo un dividendo y una comisión.
+ents = [('Banco Norte', '#2563eb', [('current', 'Cuenta nómina', 1450), ('savings', 'Cuenta ahorro', 3200)]),
+        ('Bróker Ejemplo', '#d97706', [('investment', 'Fondo indexado mundial', None), ('investment', 'Acciones europeas', None),
+                                       ('cash', 'Liquidez', 150)]),
+        ('Hucha de casa', '#059669', [('cash', 'Efectivo', 85)])]
+plans = {  # inversión: (lo que había al empezar, aportación mensual, rentabilidad mensual mín./máx.)
+    'Fondo indexado mundial': (1200, 150, (-0.02, 0.045)),
+    'Acciones europeas': (800, 0, (-0.05, 0.05)),
+}
+T['econ_entities'], T['econ_positions'], T['econ_snapshots'], T['econ_wealth_moves'] = [], [], [], []
+pos = {}
+for s, (name, color, positions) in enumerate(ents):
     eid = uid('ent', name)
-    T['econ_entities'].append({'id': eid, 'name': name, 'notes': '', 'sort': s})
+    T['econ_entities'].append({'id': eid, 'name': name, 'notes': '', 'sort': s, 'color': color})
     for typ, label, bal in positions:
         pid = uid('pos', name, label)
+        pos[label] = pid
         history = []
-        v = bal * 0.8
-        for back in range(6, -1, -1):
-            v = bal if back == 0 else v * (1 + (rnd.uniform(-0.03, 0.06) if typ == 'investment' else rnd.uniform(0, 0.05)))
-            history.append((-back * 30, round(v, 2)))
+        if label in plans:
+            start_v, monthly, (lo, hi) = plans[label]
+            v = start_v
+            for back in range(6, -1, -1):
+                if back < 6:
+                    v = v * (1 + rnd.uniform(lo, hi)) + monthly
+                history.append((-back * 30, round(v, 2)))
+            bal = history[-1][1]
+        else:
+            v = bal * 0.8
+            for back in range(6, -1, -1):
+                v = bal if back == 0 else v * (1 + rnd.uniform(0, 0.05))
+                history.append((-back * 30, round(v, 2)))
         for off, b in history:
             T['econ_snapshots'].append({'id': uid('snap', pid, off), 'position_id': pid, 'date': d(off), 'balance': b})
         T['econ_positions'].append({'id': pid, 'entity_id': eid, 'type': typ, 'label': label, 'balance': bal, 'notes': '',
-                                    'updated_at': d(0) + 'T10:00:00Z'})
+                                    'updated_at': d(0)})
+
+
+def move(key, kind, off, frm, to, amount, notes='', tx_id=None):
+    T['econ_wealth_moves'].append({'id': uid('wm', key), 'kind': kind, 'date': d(off), 'from_position_id': pos.get(frm),
+                                   'to_position_id': pos.get(to), 'amount': round(amount, 2), 'tx_id': tx_id, 'notes': notes})
+
+
+for label, (start_v, monthly, _) in plans.items():
+    move(('open', label), 'opening', -180, None, label, start_v, 'Lo que tenía al empezar a apuntarlo')
+for back in range(5, -1, -1):
+    move(('fund', back), 'transfer', -back * 30, 'Cuenta nómina', 'Fondo indexado mundial', 150, 'Aportación mensual')
+    move(('int', back), 'yield', -back * 30, 'Cuenta ahorro', None, 3200 * 0.02 / 12, 'Intereses')
+move('ahorro', 'transfer', -75, 'Cuenta nómina', 'Cuenta ahorro', 200, 'Para el colchón')
+move('fee', 'yield', -100, 'Fondo indexado mundial', None, -1.5, 'Comisión de custodia')
+div_tx = uid('tx', 'dividendo')
+tx.append({'id': div_tx, 'economy_id': eco['Personal'], 'kind': 'income', 'date': d(-45), 'description': 'Dividendo: Acciones europeas',
+           'category_id': cat['Inversión'], 'amount': 14.2, 'is_fixed': False, 'recurring_id': None})
+move('div', 'yield', -45, 'Acciones europeas', 'Liquidez', 14.2, 'Dividendo', div_tx)
+
+# Lo que me deben: un préstamo, un regalo a medias (uno ya pagó por Bizum) y una lista de cobro
+loan_tx, gift_tx, bizum_tx = uid('tx', 'prestamo'), uid('tx', 'regalo'), uid('tx', 'bizum')
+tx.append({'id': loan_tx, 'economy_id': eco['Personal'], 'kind': 'expense', 'date': d(-9), 'description': 'Entradas del concierto',
+           'category_id': cat['Préstamo'], 'amount': 45, 'is_fixed': False, 'recurring_id': None,
+           'owed_amount': 45, 'owed_split': [{'person': 'Marta', 'amount': 45, 'paid_at': None}]})
+tx.append({'id': gift_tx, 'economy_id': eco['Personal'], 'kind': 'expense', 'date': d(-6), 'description': 'Regalo de cumpleaños de Pablo',
+           'category_id': cat['Regalo a medias'], 'amount': 90, 'is_fixed': False, 'recurring_id': None, 'owed_amount': 60,
+           'notes': 'Auriculares; lo pagamos entre tres',
+           'owed_split': [{'person': 'Lucía', 'amount': 30, 'paid_at': None},
+                          {'person': 'Hugo', 'amount': 30, 'paid_at': None, 'paid_by': [{'tx': bizum_tx, 'amount': 30}]}]})
+tx.append({'id': bizum_tx, 'economy_id': eco['Personal'], 'kind': 'income', 'date': d(-4), 'description': 'Bizum de Hugo',
+           'category_id': None, 'amount': 30, 'is_fixed': False, 'recurring_id': None, 'owed_amount': 30, 'owed_by': 'Hugo'})
+bill = uid('bill', 'amazon')
+T['econ_bills'] = [
+    {'id': bill, 'title': 'Pedidos de Amazon', 'person': 'Lucía', 'note': 'Me lo puedes pasar por Bizum', 'date': d(-3),
+     'paid_at': None, 'tx_id': None},
+    {'id': uid('bill', 'cena'), 'title': 'Cena de clase', 'person': 'Hugo', 'note': '', 'date': d(-35), 'paid_at': d(-30), 'tx_id': None},
+]
+T['econ_bill_items'] = [
+    {'id': uid('bi', 1), 'bill_id': bill, 'description': 'Funda del móvil', 'amount': 12.99, 'date': d(-14), 'link': '', 'sort': 0},
+    {'id': uid('bi', 2), 'bill_id': bill, 'description': 'Cable USB-C', 'amount': 8.5, 'date': d(-10), 'link': '', 'sort': 1},
+    {'id': uid('bi', 3), 'bill_id': bill, 'description': 'Parte del regalo de Pablo', 'amount': 30, 'date': d(-6), 'link': '', 'sort': 2,
+     'tx_id': gift_tx},
+    {'id': uid('bi', 4), 'bill_id': uid('bill', 'cena'), 'description': 'Cena', 'amount': 22, 'date': d(-35), 'link': '', 'sort': 0},
+]
+
+# Devoluciones a tiendas: una por tramitar (con fecha límite), una tramitada y una ya reembolsada
+ret_specs = [('jacket', 'Chaqueta', 'Tienda de ropa', 49.95, -5, 'pending', None, None, 9, 'Punto de recogida del barrio'),
+             ('mouse', 'Ratón inalámbrico', 'Amazon', 24.99, -12, 'sent', -8, None, 18, 'Locker de la estación'),
+             ('boots', 'Botas de montaña', 'Tienda de deporte', 64.9, -40, 'refunded', -36, -30, None, 'En tienda')]
+T['econ_returns'] = []
+for key, desc, store, amount, off, status, sent, refunded, deadline, place in ret_specs:
+    tid = uid('tx', 'ret', key)
+    tx.append({'id': tid, 'economy_id': eco['Personal'], 'kind': 'expense', 'date': d(off), 'description': desc,
+               'category_id': cat['Ropa'] if key != 'mouse' else cat['Material'], 'amount': amount, 'is_fixed': False,
+               'recurring_id': None})
+    T['econ_returns'].append({'id': uid('ret', key), 'economy_id': eco['Personal'], 'tx_id': tid, 'description': desc, 'store': store,
+                              'amount': amount, 'date': d(off), 'status': status, 'sent_at': d(sent) if sent is not None else None,
+                              'refunded_at': d(refunded) if refunded is not None else None, 'notes': '',
+                              'deadline': d(deadline) if deadline is not None else None, 'place': place})
+T['econ_transactions'] = sorted(tx, key=lambda r: r['date'])
 T['econ_settings'] = {'savings_mode': 'fixed', 'savings_value': 150, 'invest_mode': 'percent', 'invest_value': 10, 'currency': 'EUR'}
 
 # ---------------- Salud y gimnasio (health_*) ----------------

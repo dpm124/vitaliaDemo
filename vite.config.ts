@@ -13,5 +13,7 @@ export default defineConfig({
   define: {
     __DEMO__: JSON.stringify(demo),
     __DEMO_SEED__: seed,
+    // versión de la app (package.json), se ve en el menú de la cuenta
+    __APP_VERSION__: JSON.stringify(JSON.parse(readFileSync('package.json', 'utf8')).version),
   },
 })

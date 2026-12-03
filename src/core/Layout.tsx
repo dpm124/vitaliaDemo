@@ -44,25 +44,20 @@ export function ModuleLayout({ mod }: { mod: AppModule }) {
                 <n.icon size={18} /> {n.label}
               </NavLink>
             ))}
-            <div className="flex-1" />
-            <ThemeChoice compact />
-            <button className="flex items-center gap-3 rounded-xl px-3 py-2 text-left text-sm muted hover:bg-white/70 dark:hover:bg-slate-900" onClick={() => setMenu(true)}>
-              <Avatar name={user?.name ?? ''} /> <span className="truncate">{user?.email}</span>
-            </button>
           </aside>
 
           <div className="min-w-0 flex-1">
-            {/* Cabecera (móvil) */}
-            <header className="no-print sticky top-0 z-30 flex items-center justify-between gap-2 bg-paper/80 px-4 pb-2 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur-md dark:bg-slate-950/90 md:hidden">
-              <ModuleButton mod={mod} />
+            {/* Cabecera: en móvil lleva el logo del módulo; en todas las pantallas, el modo y la cuenta arriba a la derecha (como en el menú de inicio) */}
+            <header className="no-print sticky top-0 z-30 flex items-center justify-between gap-2 bg-paper/80 px-4 pb-2 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur-md dark:bg-slate-950/90 md:static md:justify-end md:bg-transparent md:pt-4 md:backdrop-blur-none md:dark:bg-transparent">
+              <ModuleButton mod={mod} className="md:hidden" />
               <div className="flex items-center gap-1">
                 <ThemeToggle />
-                <button onClick={() => setMenu(true)} aria-label="Cuenta" className="p-1">
+                <button onClick={() => setMenu(true)} aria-label="Cuenta" title={user?.email} className="p-1">
                   <Avatar name={user?.name ?? ''} />
                 </button>
               </div>
             </header>
-            <main className="px-4 pb-28 pt-2 md:pb-10 md:pt-6">
+            <main className="px-4 pb-28 pt-2 md:pb-10">
               {isLocal && (
                 <div className="no-print mb-3 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
                   {__DEMO__ ? 'Versión de prueba con datos inventados y sin inicio de sesión (la versión real pide cuenta y se puede proteger con una app de autenticación). Puedes tocarlo todo: al recargar vuelve a estar como al principio.' : 'Modo local: los datos se guardan solo en este navegador. Configura un proveedor (hoy Supabase) para tener cuentas y sincronizar.'}
@@ -146,6 +141,7 @@ export function AccountSheet({ open, onClose, mod }: { open: boolean; onClose: (
         {!isLocal && <AccountSecurity />}
         <p className="text-center text-xs muted">
           <Link to="/privacidad" className="underline" onClick={onClose}>Política de privacidad</Link>
+          <span> · Versión {__APP_VERSION__}</span>
         </p>
       </div>
     </Sheet>
@@ -205,7 +201,7 @@ const THEMES: { id: Theme; label: string; icon: typeof Sun }[] = [
 ]
 
 /** Elegir modo: automático (el del móvil u ordenador), claro u oscuro */
-function ThemeChoice({ compact }: { compact?: boolean }) {
+function ThemeChoice() {
   const { theme, setTheme } = useTheme()
   return (
     <div role="radiogroup" aria-label="Apariencia" className="flex gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
@@ -219,7 +215,7 @@ function ThemeChoice({ compact }: { compact?: boolean }) {
           className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-medium transition ${theme === t.id ? 'bg-white text-indigo-700 shadow-xs dark:bg-slate-700 dark:text-indigo-300' : 'muted'}`}
           onClick={() => setTheme(t.id)}
         >
-          <t.icon size={16} /> {!compact && t.label}
+          <t.icon size={16} /> {t.label}
         </button>
       ))}
     </div>

@@ -42,6 +42,11 @@ select pg_temp.check((select user_id from public.profiles) is null or true, 'per
 -- Validaciones de la base de datos
 select pg_temp.expect_error($q$insert into public.econ_transactions (economy_id, kind, date, amount) values ('aaaaaaaa-0000-0000-0000-000000000001','expense','2026-11-01',-5)$q$, 'importe negativo');
 select pg_temp.expect_error($q$insert into public.econ_transactions (economy_id, kind, date, amount, description) values ('aaaaaaaa-0000-0000-0000-000000000001','expense','2026-11-01',5, repeat('x', 201))$q$, 'concepto de más de 200 caracteres');
+select pg_temp.expect_error($q$insert into public.econ_transactions (economy_id, kind, date, amount, notes) values ('aaaaaaaa-0000-0000-0000-000000000001','expense','2026-11-01',5, repeat('x', 501))$q$, 'nota de más de 500 caracteres');
+select pg_temp.expect_error($q$insert into public.econ_transactions (economy_id, kind, date, amount, owed_amount) values ('aaaaaaaa-0000-0000-0000-000000000001','expense','2026-11-01',5, 6)$q$, 'te deben más que el gasto');
+select pg_temp.expect_error($q$insert into public.econ_transactions (economy_id, kind, date, amount, owed_amount) values ('aaaaaaaa-0000-0000-0000-000000000001','expense','2026-11-01',5, -1)$q$, 'lo que te deben en negativo');
+select pg_temp.expect_error($q$insert into public.econ_transactions (economy_id, kind, date, amount, owed_amount, owed_by) values ('aaaaaaaa-0000-0000-0000-000000000001','income','2026-11-01',5, 5, repeat('x', 61))$q$, 'nombre de quién te devuelve de más de 60 caracteres');
+select pg_temp.expect_error($q$insert into public.econ_transactions (economy_id, kind, date, amount, owed_split) values ('aaaaaaaa-0000-0000-0000-000000000001','expense','2026-11-01',5, '{"a":1}')$q$, 'reparto que no es una lista');
 select pg_temp.expect_error($q$insert into public.econ_economies (name, color) values ('X', 'red; drop table x')$q$, 'color no válido');
 select pg_temp.expect_error($q$insert into public.econ_economies (user_id, name) values ('22222222-2222-2222-2222-222222222222', 'Suplantación')$q$, 'insertar a nombre de otro usuario');
 reset role;
@@ -73,6 +78,76 @@ reset role;
 select pg_temp.as_user(:'A');
 delete from public.econ_categories where id = 'aaaaaaaa-0000-0000-0000-000000000002';
 select pg_temp.check((select category_id is null and user_id = '11111111-1111-1111-1111-111111111111' from public.econ_transactions), 'categoría borrada -> movimiento sin categoría');
+reset role;
+
+-- Listas de cobro: mismas garantías
+select pg_temp.as_user(:'A');
+insert into public.econ_bills (id, title, person) values ('aaaaaaaa-0000-0000-0000-0000000000b1', 'Pedidos Amazon', 'Laura');
+insert into public.econ_bill_items (bill_id, description, amount) values ('aaaaaaaa-0000-0000-0000-0000000000b1', 'Funda', 12.99);
+select pg_temp.check((select count(*) from public.econ_bill_items) = 1, 'A ve las líneas de su lista de cobro');
+select pg_temp.expect_error($q$insert into public.econ_bill_items (bill_id, description, amount) values ('aaaaaaaa-0000-0000-0000-0000000000b1', 'X', -1)$q$, 'línea con importe negativo');
+select pg_temp.expect_error($q$insert into public.econ_bill_items (bill_id, description, amount, link) values ('aaaaaaaa-0000-0000-0000-0000000000b1', 'X', 1, 'javascript:alert(1)')$q$, 'enlace que no es web');
+select pg_temp.expect_error($q$insert into public.econ_bills (title) values ('')$q$, 'lista sin título');
+reset role;
+select pg_temp.as_user(:'B');
+select pg_temp.check((select count(*) from public.econ_bills) = 0 and (select count(*) from public.econ_bill_items) = 0, 'B no ve las listas de cobro de A');
+select pg_temp.expect_error($q$insert into public.econ_bill_items (bill_id, description, amount) values ('aaaaaaaa-0000-0000-0000-0000000000b1', 'X', 1)$q$, 'B añade una línea a la lista de A');
+update public.econ_bills set paid_at = '2026-12-01';
+reset role;
+select pg_temp.check((select paid_at from public.econ_bills where user_id = :'A') is null, 'B no marca como pagada la lista de A');
+select pg_temp.as_user(:'A');
+delete from public.econ_bills where id = 'aaaaaaaa-0000-0000-0000-0000000000b1';
+select pg_temp.check((select count(*) from public.econ_bill_items) = 0, 'borrar una lista borra sus líneas');
+insert into public.econ_bills (id, title) values ('aaaaaaaa-0000-0000-0000-0000000000b2', 'Otra');
+insert into public.econ_bill_items (bill_id, description, amount) values ('aaaaaaaa-0000-0000-0000-0000000000b2', 'Cosa', 5);
+reset role;
+
+-- Devoluciones: mismas garantías
+select pg_temp.as_user(:'A');
+insert into public.econ_economies (id, name) values ('aaaaaaaa-0000-0000-0000-0000000000d0', 'Personal A2');
+insert into public.econ_transactions (id, economy_id, kind, date, amount) values ('aaaaaaaa-0000-0000-0000-0000000000d1', 'aaaaaaaa-0000-0000-0000-0000000000d0', 'expense', '2026-12-01', 30);
+insert into public.econ_returns (economy_id, tx_id, description, store, amount) values ('aaaaaaaa-0000-0000-0000-0000000000d0', 'aaaaaaaa-0000-0000-0000-0000000000d1', 'Zapatillas', 'Amazon', 30);
+insert into public.econ_returns (economy_id, description, amount) values ('aaaaaaaa-0000-0000-0000-0000000000d0', 'Paquete suelto', 12);
+select pg_temp.check((select count(*) from public.econ_returns) = 2, 'A ve sus devoluciones');
+select pg_temp.expect_error($q$insert into public.econ_returns (economy_id, description, amount) values ('aaaaaaaa-0000-0000-0000-0000000000d0', 'X', 0)$q$, 'devolución de 0 €');
+select pg_temp.expect_error($q$insert into public.econ_returns (economy_id, description, amount, status) values ('aaaaaaaa-0000-0000-0000-0000000000d0', 'X', 1, 'perdida')$q$, 'estado de devolución inventado');
+select pg_temp.expect_error($q$insert into public.econ_returns (economy_id, tx_id, description, amount) values ('aaaaaaaa-0000-0000-0000-0000000000d0', 'aaaaaaaa-0000-0000-0000-0000000000d1', 'Otra vez', 1)$q$, 'devolver dos veces el mismo gasto');
+reset role;
+select pg_temp.as_user(:'B');
+select pg_temp.check((select count(*) from public.econ_returns) = 0, 'B no ve las devoluciones de A');
+select pg_temp.expect_error($q$insert into public.econ_returns (economy_id, tx_id, description, amount) values ('bbbbbbbb-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-0000000000d1', 'X', 1)$q$, 'B marca a devolver un gasto de A');
+select pg_temp.expect_error($q$insert into public.econ_returns (economy_id, description, amount) values ('aaaaaaaa-0000-0000-0000-0000000000d0', 'X', 1)$q$, 'B apunta una devolución en la libreta de A');
+update public.econ_returns set status = 'refunded';
+reset role;
+select pg_temp.check((select count(*) from public.econ_returns where status = 'refunded') = 0, 'B no marca como reembolsada la devolución de A');
+select pg_temp.as_user(:'A');
+delete from public.econ_transactions where id = 'aaaaaaaa-0000-0000-0000-0000000000d1';
+select pg_temp.check((select count(*) from public.econ_returns) = 1, 'borrar el gasto borra su devolución');
+reset role;
+
+-- Patrimonio con trazabilidad: traspasos y rendimientos
+select pg_temp.as_user(:'A');
+insert into public.econ_positions (id, entity_id, type, balance) values ('aaaaaaaa-0000-0000-0000-0000000000f1', 'aaaaaaaa-0000-0000-0000-000000000003', 'investment', 2000);
+insert into public.econ_wealth_moves (kind, date, from_position_id, to_position_id, amount) values ('transfer', '2026-12-02', 'aaaaaaaa-0000-0000-0000-000000000004', 'aaaaaaaa-0000-0000-0000-0000000000f1', 500);
+insert into public.econ_wealth_moves (kind, date, from_position_id, amount, notes) values ('yield', '2026-12-03', 'aaaaaaaa-0000-0000-0000-0000000000f1', -1, 'Comisión');
+insert into public.econ_wealth_moves (kind, date, to_position_id, amount) values ('opening', '2026-11-01', 'aaaaaaaa-0000-0000-0000-0000000000f1', 1800);
+update public.econ_entities set color = '#0ea5e9' where id = 'aaaaaaaa-0000-0000-0000-000000000003';
+select pg_temp.check((select count(*) from public.econ_wealth_moves) = 3, 'A ve sus traspasos y rendimientos');
+select pg_temp.expect_error($q$insert into public.econ_wealth_moves (kind, to_position_id, amount) values ('transfer', 'aaaaaaaa-0000-0000-0000-0000000000f1', -5)$q$, 'traspaso negativo');
+select pg_temp.expect_error($q$insert into public.econ_wealth_moves (kind, from_position_id, to_position_id, amount) values ('transfer', 'aaaaaaaa-0000-0000-0000-0000000000f1', 'aaaaaaaa-0000-0000-0000-0000000000f1', 5)$q$, 'traspaso a la misma cuenta');
+select pg_temp.expect_error($q$insert into public.econ_wealth_moves (kind, to_position_id, amount) values ('opening', 'aaaaaaaa-0000-0000-0000-0000000000f1', 5)$q$, 'dos veces lo que tenías al empezar');
+select pg_temp.expect_error($q$insert into public.econ_wealth_moves (kind, amount) values ('regalo', 5)$q$, 'tipo de movimiento inventado');
+select pg_temp.expect_error($q$update public.econ_entities set color = 'rojo'$q$, 'color de entidad no válido');
+reset role;
+select pg_temp.as_user(:'B');
+select pg_temp.check((select count(*) from public.econ_wealth_moves) = 0, 'B no ve los traspasos de A');
+select pg_temp.expect_error($q$insert into public.econ_wealth_moves (kind, to_position_id, amount) values ('transfer', 'aaaaaaaa-0000-0000-0000-0000000000f1', 5)$q$, 'B apunta un traspaso en la cuenta de A');
+reset role;
+select pg_temp.as_user(:'A');
+delete from public.econ_positions where id = 'aaaaaaaa-0000-0000-0000-000000000004';
+select pg_temp.check((select count(*) from public.econ_wealth_moves where kind = 'transfer' and from_position_id is null) = 1, 'borrar la cuenta de origen deja el traspaso como dinero de fuera');
+insert into public.econ_positions (id, entity_id, type, balance) values ('aaaaaaaa-0000-0000-0000-000000000004', 'aaaaaaaa-0000-0000-0000-000000000003', 'current', 100);
+insert into public.econ_snapshots (position_id, date, balance) values ('aaaaaaaa-0000-0000-0000-000000000004', '2026-11-01', 100);
 reset role;
 
 -- Módulo Salud: mismas garantías
@@ -192,7 +267,10 @@ reset role;
 select pg_temp.check(not exists (select 1 from auth.users where id = :'A'), 'cuenta de A borrada');
 select pg_temp.check((select count(*) from public.econ_transactions where user_id = :'A') = 0
   and (select count(*) from public.econ_snapshots where user_id = :'A') = 0
+  and (select count(*) from public.econ_wealth_moves where user_id = :'A') = 0
   and (select count(*) from public.econ_economies where user_id = :'A') = 0
+  and (select count(*) from public.econ_bill_items where user_id = :'A') = 0
+  and (select count(*) from public.econ_returns where user_id = :'A') = 0
   and (select count(*) from public.health_sets where user_id = :'A') = 0
   and (select count(*) from public.health_export where user_id = :'A') = 0
   and (select count(*) from public.evt_payments where user_id = :'A') = 0

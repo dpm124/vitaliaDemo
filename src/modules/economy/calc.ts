@@ -13,6 +13,23 @@ export interface MonthSummary {
   debtPaid: number
 }
 
+/** Parte del movimiento que es de otra persona: en un gasto, lo que te debe; en un ingreso, lo que te devuelve */
+export function owedOf(t: Transaction) {
+  const o = Number(t.owed_amount) || 0
+  return Math.min(Math.max(o, 0), Number(t.amount) || 0)
+}
+/**
+ * Lo que te reembolsa una tienda de un gasto (devolución). Una devolución suelta (sin gasto) resta entera.
+ * Solo existe en `ledger` (ver returns.ts): en los datos guardados no hay `ret`.
+ */
+export function returnedOf(t: Transaction) {
+  if (t.kind !== 'expense' || !t.ret) return 0
+  const r = Math.max(Number(t.ret.amount) || 0, 0)
+  return t.ret.tx_id ? Math.min(r, Math.max((Number(t.amount) || 0) - owedOf(t), 0)) : r
+}
+/** Lo que de verdad es tuyo de un movimiento (el importe menos la parte de otra persona y lo que te devuelve la tienda) */
+export const ownAmount = (t: Transaction) => t.amount - owedOf(t) - returnedOf(t)
+
 export function summarize(txs: Transaction[], month: string): MonthSummary {
   const s: MonthSummary = { month, income: 0, expense: 0, fixedIncome: 0, fixedExpense: 0, net: 0, debtPaid: 0 }
   for (const t of txs) {
@@ -20,11 +37,15 @@ export function summarize(txs: Transaction[], month: string): MonthSummary {
     if (t.kind === 'income' && t.is_debt_payment) {
       s.debtPaid += t.amount
     } else if (t.kind === 'income') {
-      s.income += t.amount
-      if (t.is_fixed) s.fixedIncome += t.amount
+      // lo que te devuelven de lo que te debían no es un ingreso tuyo
+      const own = ownAmount(t)
+      s.income += own
+      if (t.is_fixed) s.fixedIncome += own
     } else {
-      s.expense += t.amount
-      if (t.is_fixed) s.fixedExpense += t.amount
+      // lo que te deben no es gasto tuyo (ni antes ni después de devolvértelo): solo cuenta tu parte
+      const own = ownAmount(t)
+      s.expense += own
+      if (t.is_fixed) s.fixedExpense += own
     }
   }
   s.net = s.income - s.expense
@@ -106,3 +127,25 @@ export function wealthHistory(positions: Position[], snaps: Snapshot[], until: s
     return { month: m, safe, invest, total: safe + invest }
   })
 }
+
+/** Libretas propias primero (no las que paga otra persona), con Personal delante */
+export function ownEconomiesFirst<T extends { settlement: boolean; name: string; sort: number }>(list: T[]) {
+  return [...list].sort(
+    (a, b) => Number(a.settlement) - Number(b.settlement) || Number(b.name.toLowerCase() === 'personal') - Number(a.name.toLowerCase() === 'personal') || a.sort - b.sort,
+  )
+}
+
+/**
+ * ¿Están todos los saldos a la misma fecha? El total solo es fiable si todos se
+ * actualizaron el mismo día. `stale` son los que se quedaron atrás respecto al
+ * más reciente (de más antiguo a más nuevo).
+ */
+export function wealthFreshness(positions: Position[]) {
+  if (!positions.length) return { latest: null as string | null, stale: [] as Position[], upToDate: true }
+  const latest = positions.reduce((m, p) => (p.updated_at > m ? p.updated_at : m), positions[0].updated_at)
+  const stale = positions.filter((p) => p.updated_at < latest).sort((a, b) => a.updated_at.localeCompare(b.updated_at))
+  return { latest, stale, upToDate: stale.length === 0 }
+}
+
+/** Saldos que hay que pasar a `date` para que todo quede a esa fecha (los que tienen una fecha anterior) */
+export const behindDate = (positions: Position[], date: string) => positions.filter((p) => p.updated_at < date)

@@ -1,7 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { db, DEFAULT_SETTINGS } from './db'
-import type { Category, Economy, Entity, Position, Recurring, Settings, Snapshot, Transaction } from './types'
+import type { Bill, BillItem, Category, Economy, Entity, Position, Recurring, Return, Settings, Snapshot, Transaction, WealthMove } from './types'
 import { addMonths, thisMonth } from '../../core/format'
+import { OWED_CATEGORIES, owedKind } from './owed'
+import { ledger } from './returns'
 
 export interface Data {
   settings: Settings
@@ -12,6 +14,17 @@ export interface Data {
   entities: Entity[]
   positions: Position[]
   snapshots: Snapshot[]
+  /** traspasos y rendimientos de Patrimonio */
+  wealth_moves: WealthMove[]
+  /** true si aún no existe la tabla de traspasos (falta ejecutar el SQL en Supabase) */
+  movesMissing?: boolean
+  bills: Bill[]
+  bill_items: BillItem[]
+  /** true si aún no existen las tablas de listas de cobro (falta ejecutar el SQL en Supabase) */
+  billsMissing?: boolean
+  returns: Return[]
+  /** true si aún no existe la tabla de devoluciones (falta ejecutar el SQL en Supabase) */
+  returnsMissing?: boolean
 }
 
 const EMPTY: Data = {
@@ -23,6 +36,10 @@ const EMPTY: Data = {
   entities: [],
   positions: [],
   snapshots: [],
+  wealth_moves: [],
+  bills: [],
+  bill_items: [],
+  returns: [],
 }
 
 export const DEFAULT_CATEGORIES: Omit<Category, 'id'>[] = [
@@ -60,7 +77,37 @@ export async function loadAll(): Promise<Data> {
     db.list('positions'),
     db.list('snapshots'),
   ])
-  return { settings, economies, categories, recurring, transactions, entities, positions, snapshots }
+  // las listas de cobro son nuevas: si sus tablas aún no existen, el resto de Economía sigue funcionando
+  let bills: Bill[] = []
+  let bill_items: BillItem[] = []
+  let billsMissing = false
+  try {
+    ;[bills, bill_items] = await Promise.all([db.list('bills'), db.list('bill_items')])
+  } catch {
+    billsMissing = true
+  }
+  // igual con las devoluciones
+  let returns: Return[] = []
+  let returnsMissing = false
+  try {
+    returns = await db.list('returns')
+  } catch {
+    returnsMissing = true
+  }
+  // y con los traspasos de Patrimonio
+  let wealth_moves: WealthMove[] = []
+  let movesMissing = false
+  try {
+    wealth_moves = await db.list('wealth_moves')
+  } catch {
+    movesMissing = true
+  }
+  return {
+    settings, economies, categories, recurring, transactions, entities, positions, snapshots, wealth_moves, bills, bill_items, returns,
+    ...(billsMissing ? { billsMissing } : {}),
+    ...(movesMissing ? { movesMissing } : {}),
+    ...(returnsMissing ? { returnsMissing } : {}),
+  }
 }
 
 /** Primera vez: crea las economías y categorías por defecto */
@@ -74,6 +121,13 @@ async function ensureDefaults(d: Data) {
   }
   if (!d.categories.length) {
     await db.insert('categories', DEFAULT_CATEGORIES)
+    changed = true
+  }
+  // categorías de gasto que permiten apuntar lo que te deben (si las archivas, no se vuelven a crear)
+  const missing = OWED_CATEGORIES.filter((o) => !(changed ? DEFAULT_CATEGORIES : d.categories).some((c) => owedKind(c) === owedKind(o)))
+  if (missing.length) {
+    const n = changed ? DEFAULT_CATEGORIES.length : d.categories.length
+    await db.insert('categories', missing.map((m, i) => ({ ...m, sort: n + i, archived: false })))
     changed = true
   }
   return changed
@@ -110,6 +164,11 @@ async function runRecurring(d: Data) {
 
 interface Store {
   data: Data
+  /**
+   * Movimientos para hacer cuentas (resúmenes, balance, liquidación): los gastos llevan su devolución
+   * y hay una fila más por cada devolución suelta. Ver returns.ts.
+   */
+  ledger: Transaction[]
   loading: boolean
   error: string | null
   reload: () => Promise<void>
@@ -160,8 +219,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     reload()
   }, [reload])
 
+  const led = useMemo(() => ledger(data.transactions, data.returns), [data.transactions, data.returns])
+
   if (loading) return <div className="flex min-h-screen items-center justify-center muted">Cargando…</div>
-  return <Ctx.Provider value={{ data, loading, error, reload, run }}>{children}</Ctx.Provider>
+  return <Ctx.Provider value={{ data, ledger: led, loading, error, reload, run }}>{children}</Ctx.Provider>
 }
 
 export function useStore() {

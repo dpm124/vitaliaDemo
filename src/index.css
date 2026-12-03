@@ -171,3 +171,33 @@
   --color-indigo-900: #5c1630;
   --color-indigo-950: #3b0a1d;
 }
+
+/* Deslizadores del selector de color (gama y tono): la barra es el propio degradado de colores */
+.color-slider {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 1.25rem;
+  border-radius: 9999px;
+  outline: none;
+}
+.color-slider:focus-visible { box-shadow: 0 0 0 2px var(--color-indigo-500); }
+.color-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  height: 1.75rem;
+  width: 1.75rem;
+  border-radius: 9999px;
+  background: var(--thumb, white);
+  border: 3px solid white;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+  cursor: grab;
+}
+.color-slider::-moz-range-thumb {
+  height: 1.4rem;
+  width: 1.4rem;
+  border-radius: 9999px;
+  background: var(--thumb, white);
+  border: 3px solid white;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+  cursor: grab;
+}

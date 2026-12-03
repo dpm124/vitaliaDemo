@@ -9,13 +9,13 @@ import { useAuth } from '../../../core/auth'
 
 export function SettlementPage() {
   const { id } = useParams()
-  const { data } = useStore()
+  const { data, ledger } = useStore()
   const { month } = useView()
   const { user } = useAuth()
   const eco = data.economies.find((e) => e.id === id)
   if (!eco) return <Empty>Esta economía no existe.</Empty>
   const until = month > thisMonth() ? month : thisMonth()
-  const rows = settlement(data.transactions, eco, until).reverse()
+  const rows = settlement(ledger, eco, until).reverse()
   const now = rows.find((r) => r.month === thisMonth()) ?? rows[0]
   const who = eco.settlement_label || 'quien la paga'
 
