@@ -9,9 +9,8 @@ import { db } from '../db'
 import { importData } from '../importExport'
 import { MAX_IMPORT_BYTES, parseBackup } from '../validate'
 import { useStore } from '../store'
-import type { Category, Economy, Kind, Mode, Recurring } from '../types'
-
-const COLORS = ['#6366f1', '#0ea5e9', '#10b981', '#22c55e', '#eab308', '#f97316', '#ef4444', '#ec4899', '#a855f7', '#64748b']
+import { ColorPicker } from '../components/ColorPicker'
+import { type Category, type Economy, type Kind, type Mode, type Recurring } from '../types'
 
 export function SettingsPage() {
   return (
@@ -136,7 +135,7 @@ function Economies() {
 function EconomyForm({ eco, onDone }: { eco: Economy | null; onDone: () => void }) {
   const { data, run } = useStore()
   const [name, setName] = useState(eco?.name ?? '')
-  const [color, setColor] = useState(eco?.color ?? COLORS[1])
+  const [color, setColor] = useState(eco?.color ?? '#0ea5e9')
   const [settlement, setSettlement] = useState(eco?.settlement ?? false)
   const [who, setWho] = useState(eco?.settlement_label || 'mis padres')
   const count = eco ? data.transactions.filter((t) => t.economy_id === eco.id).length : 0
@@ -170,19 +169,6 @@ function EconomyForm({ eco, onDone }: { eco: Economy | null; onDone: () => void 
         <button className="btn-primary flex-1" onClick={save}>Guardar</button>
       </div>
       {eco && count > 0 && <p className="text-xs muted">Borrarla elimina también sus {count} movimientos.</p>}
-    </div>
-  )
-}
-
-function ColorPicker({ value, onChange }: { value: string; onChange: (c: string) => void }) {
-  return (
-    <div>
-      <span className="label">Color</span>
-      <div className="flex flex-wrap gap-2">
-        {COLORS.map((c) => (
-          <button key={c} className={`h-8 w-8 rounded-full ${value === c ? 'ring-2 ring-offset-2 ring-slate-900 dark:ring-white dark:ring-offset-slate-900' : ''}`} style={{ background: c }} onClick={() => onChange(c)} aria-label={c} />
-        ))}
-      </div>
     </div>
   )
 }
@@ -221,7 +207,7 @@ function CategoryForm({ cat, kind, onDone }: { cat: Category | null; kind: Kind;
   const { data, run } = useStore()
   const [name, setName] = useState(cat?.name ?? '')
   const [icon, setIcon] = useState(cat?.icon ?? '🏷️')
-  const [color, setColor] = useState(cat?.color ?? COLORS[0])
+  const [color, setColor] = useState(cat?.color ?? '#6366f1')
   const [archived, setArchived] = useState(cat?.archived ?? false)
   const used = cat ? data.transactions.filter((t) => t.category_id === cat.id).length : 0
   async function save() {

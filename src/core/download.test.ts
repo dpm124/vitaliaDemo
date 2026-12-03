@@ -118,10 +118,13 @@ describe('copias', () => {
 
 describe('hojas legibles de cada módulo', () => {
   it('Economía: nombres en vez de ids, lo más reciente primero', () => {
-    const [mov, , pat, hist] = economyBackup.sheets(economy as never)
-    expect(mov.rows[0]).toEqual(['2026-11-20', 'Personal', 'Ingreso', '', 'Nómina', 1000, true, false])
+    const sheets = economyBackup.sheets(economy as never)
+    const by = (n: string) => sheets.find((s) => s.name === n)!
+    const [mov, pat, hist] = [by('Movimientos'), by('Patrimonio'), by('Historial de saldos')]
+    expect(mov.rows[0]).toEqual(['2026-11-20', 'Personal', 'Ingreso', '', 'Nómina', 1000, true, false, '', 0, ''])
+    expect(economyBackup.sheets(economy as never).find((s) => s.name === 'Lo que me deben')?.rows).toEqual([])
     expect(mov.rows[1][3]).toBe('Ocio')
-    expect(pat.rows[0]).toEqual(['Banco', 'Ahorro', 'Ahorro', 300, '2026-11-01', ''])
+    expect(pat.rows[0]).toEqual(['Banco', 'Ahorro', 'Ahorro', 300, '2026-11-01', '', '', '', ''])
     expect(hist.rows[0]).toEqual(['2026-11-01', 'Banco', 'Ahorro', 300])
   })
 
@@ -167,14 +170,14 @@ describe('hojas legibles de cada módulo', () => {
       songs: [{ id: 'so', title: 'Canon', author: 'Pachelbel', moment: 'entrada', note: '', folder_id: 'f' }],
       song_folders: [{ id: 'f', name: 'Clásica', color: '#000' }],
       event_songs: [{ id: 'es', event_id: 'e', song_id: 'so', moment: 'entrada', position: 1 }],
-      profile: { id: 'pr', issuer_name: 'Diego', issuer_id: '', city: 'Madrid', pay_info: 'Bizum', logo: 'data:image/png;base64,xx', signature: '' },
+      profile: { id: 'pr', issuer_name: 'Alex', issuer_id: '', city: 'Madrid', pay_info: 'Bizum', logo: 'data:image/png;base64,xx', signature: '' },
     })
     expect(t[5].rows[0]).toEqual(['Boda', 1])
     expect(t[6].rows[0].slice(0, 4)).toEqual(['Canon', 'Pachelbel', 'Clásica', MOMENT_LABEL.entrada])
     expect(t[7].rows[0]).toEqual(['Clásica', 1])
     expect(t[8].rows[0]).toEqual(['2026-06-01', 'Boda Ana', MOMENT_LABEL.entrada, 1, 'Canon', 'Pachelbel'])
     expect(t[9].rows[0].slice(0, 9)).toEqual(['2026-001', 'Justificante de pago', 'Señal', 'Boda Ana', 'Ana', 300, 700, '2026-01-01', '2026-01-02'])
-    expect(t[10].rows[0]).toEqual(['Diego', '', 'Madrid', 'Bizum', true, false])
+    expect(t[10].rows[0]).toEqual(['Alex', '', 'Madrid', 'Bizum', true, false])
     expect(t[0].rows[0]).toEqual(['2026-06-01', 'Boda Ana', 'Finca', '', 1000, 300, 700, 'Boda', '', ''])
     expect(t[1].rows.map((r) => r[0])).toEqual(['2026-01-01', null])
     expect(t[2].rows[0]).toEqual(['Boda Ana', 'Luis', 150, false])

@@ -112,6 +112,25 @@ export function parseBackup(raw: unknown): Backup {
       }),
       transactions: list(b.transactions, 'movimientos').map((x, i) => {
         const t = obj(x, `movimiento ${i + 1}`)
+        const notes = str(t.notes, `movimiento ${i + 1}: nota`, 500)
+        const amount = num(t.amount, `movimiento ${i + 1}: cantidad`, 0, 1e9)
+        const split = t.owed_split == null ? [] : list(t.owed_split, `movimiento ${i + 1}: reparto`).slice(0, 20).map((x, k) => {
+          const o = obj(x, `movimiento ${i + 1}: parte ${k + 1}`)
+          return {
+            person: str(o.person, `movimiento ${i + 1}: parte ${k + 1}: nombre`, 60),
+            amount: num(o.amount, `movimiento ${i + 1}: parte ${k + 1}: importe`, 0, amount),
+            paid_at: o.paid_at == null || o.paid_at === '' ? null : date(o.paid_at, `movimiento ${i + 1}: parte ${k + 1}: pagado el`),
+            ...(o.paid_by == null ? {} : {
+              paid_by: list(o.paid_by, `movimiento ${i + 1}: parte ${k + 1}: pagos`).slice(0, 20).map((y, j) => {
+                const q = obj(y, `movimiento ${i + 1}: parte ${k + 1}: pago ${j + 1}`)
+                return { tx: id(q.tx, `movimiento ${i + 1}: parte ${k + 1}: pago ${j + 1}`), amount: num(q.amount, `movimiento ${i + 1}: parte ${k + 1}: pago ${j + 1}: importe`, 0, amount) }
+              }),
+            }),
+          }
+        })
+        const owed = split.length
+          ? num(Math.round(split.reduce((a, x) => a + x.amount, 0) * 100) / 100, `movimiento ${i + 1}: lo que te deben`, 0, amount)
+          : t.owed_amount == null || t.owed_amount === '' ? 0 : num(t.owed_amount, `movimiento ${i + 1}: lo que te deben`, 0, amount)
         return {
           id: id(t.id, `movimiento ${i + 1}`),
           economy_id: id(t.economy_id, `movimiento ${i + 1}: economía`),
@@ -119,11 +138,15 @@ export function parseBackup(raw: unknown): Backup {
           date: date(t.date, `movimiento ${i + 1}: fecha`),
           description: str(t.description, `movimiento ${i + 1}: concepto`, 200),
           category_id: optId(t.category_id, `movimiento ${i + 1}: categoría`),
-          amount: num(t.amount, `movimiento ${i + 1}: cantidad`, 0, 1e9),
+          amount,
           is_fixed: t.is_fixed === true,
           recurring_id: optId(t.recurring_id, `movimiento ${i + 1}: fijo`),
           // solo se envía si es true: así se puede importar aunque la columna aún no exista
           ...(t.is_debt_payment === true && t.kind === 'income' ? { is_debt_payment: true } : {}),
+          // la nota tampoco se envía si está vacía, por el mismo motivo
+          ...(notes ? { notes } : {}),
+          // lo que te deben (o te devuelven): igual, solo si hay algo
+          ...(owed > 0 ? { owed_amount: owed, owed_by: str(t.owed_by, `movimiento ${i + 1}: quién te lo debe`, 60), ...(split.length ? { owed_split: split } : {}) } : {}),
         }
       }),
       entities: list(b.entities, 'entidades').map((x, i) => {
@@ -154,6 +177,53 @@ export function parseBackup(raw: unknown): Backup {
           position_id: id(s.position_id, `historial ${i + 1}: saldo`),
           date: date(s.date, `historial ${i + 1}: fecha`),
           balance: num(s.balance, `historial ${i + 1}: importe`, -1e12, 1e12),
+        }
+      }),
+      bills: list(b.bills, 'listas de cobro').map((x, i) => {
+        const l = obj(x, `lista ${i + 1}`)
+        return {
+          id: id(l.id, `lista ${i + 1}`),
+          title: str(l.title, `lista ${i + 1}: título`, 80, 1),
+          person: str(l.person, `lista ${i + 1}: para quién`, 60),
+          note: str(l.note, `lista ${i + 1}: nota`, 300),
+          date: date(l.date, `lista ${i + 1}: fecha`),
+          paid_at: l.paid_at == null || l.paid_at === '' ? null : date(l.paid_at, `lista ${i + 1}: fecha de pago`),
+          tx_id: null,
+        }
+      }),
+      bill_items: list(b.bill_items, 'líneas de listas de cobro').map((x, i) => {
+        const l = obj(x, `línea ${i + 1}`)
+        const link = str(l.link, `línea ${i + 1}: enlace`, 500)
+        if (link && !/^https?:\/\//i.test(link)) fail(`línea ${i + 1}: el enlace debe empezar por https://`)
+        return {
+          id: id(l.id, `línea ${i + 1}`),
+          bill_id: id(l.bill_id, `línea ${i + 1}: lista`),
+          description: str(l.description, `línea ${i + 1}: concepto`, 200, 1),
+          amount: num(l.amount, `línea ${i + 1}: importe`, 0, 1e9),
+          date: l.date == null || l.date === '' ? null : date(l.date, `línea ${i + 1}: fecha`),
+          link,
+          sort: Math.trunc(Number(l.sort) || 0),
+          ...(l.tx_id ? { tx_id: id(l.tx_id, `línea ${i + 1}: gasto`) } : {}),
+        }
+      }),
+      returns: list(b.returns, 'devoluciones').map((x, i) => {
+        const r = obj(x, `devolución ${i + 1}`)
+        const opt = (v: unknown, f: string) => (v == null || v === '' ? null : date(v, f))
+        return {
+          id: id(r.id, `devolución ${i + 1}`),
+          economy_id: id(r.economy_id, `devolución ${i + 1}: economía`),
+          tx_id: optId(r.tx_id, `devolución ${i + 1}: gasto`),
+          description: str(r.description, `devolución ${i + 1}: qué devuelves`, 200, 1),
+          store: str(r.store, `devolución ${i + 1}: tienda`, 60),
+          amount: num(r.amount, `devolución ${i + 1}: importe`, 0.01, 1e9),
+          date: date(r.date, `devolución ${i + 1}: fecha`),
+          status: oneOf(r.status ?? 'pending', `devolución ${i + 1}: estado`, ['pending', 'sent', 'refunded'] as const),
+          sent_at: opt(r.sent_at, `devolución ${i + 1}: devuelta el`),
+          refunded_at: opt(r.refunded_at, `devolución ${i + 1}: reembolsada el`),
+          notes: str(r.notes, `devolución ${i + 1}: nota`, 500),
+          // columnas nuevas: solo si hay algo, así se importa aunque falten en la base de datos
+          ...(r.deadline ? { deadline: date(r.deadline, `devolución ${i + 1}: devolver antes del`) } : {}),
+          ...(r.place ? { place: str(r.place, `devolución ${i + 1}: dónde devolverlo`, 200) } : {}),
         }
       }),
     }

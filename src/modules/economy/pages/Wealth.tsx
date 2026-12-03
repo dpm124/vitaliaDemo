@@ -1,19 +1,24 @@
 import { useMemo, useState } from 'react'
 import { Area, AreaChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { Plus, ShieldCheck, TrendingUp } from 'lucide-react'
-import { money, monthShort, parseAmount, shortDate, thisMonth, today } from '../../../core/format'
-import { DeleteButton, Empty, PageHeader, Sheet } from '../../../core/ui'
-import { wealthHistory } from '../calc'
+import { AlertTriangle, ArrowRightLeft, CalendarCheck, CheckCircle2, Coins, Plus, ShieldCheck, TrendingUp } from 'lucide-react'
+import { money, monthShort, shortDate, thisMonth, today } from '../../../core/format'
+import { Empty, PageHeader, Sheet, useConfirm, useUndo } from '../../../core/ui'
+import { Distribution, EntityCard, MovesList, PerformanceCard } from '../components/WealthCards'
+import { EntityForm, MoveForm, PositionForm } from '../components/WealthForms'
+import { behindDate, wealthFreshness, wealthHistory } from '../calc'
 import { db } from '../db'
 import { useStore } from '../store'
-import { POSITION_TYPES, type Entity, type Position, type PositionType } from '../types'
+import { POSITION_TYPES, type Entity, type Position, type PositionType, type WealthMove } from '../types'
 
 export function WealthPage() {
-  const { data } = useStore()
+  const { data, run } = useStore()
+  const [confirm, confirmUi] = useConfirm()
+  const [notify, undoUi] = useUndo()
   const [chart, setChart] = useState<'split' | 'total'>('split')
   const [editPos, setEditPos] = useState<Position | 'new' | null>(null)
   const [posEntity, setPosEntity] = useState<string>('')
   const [editEnt, setEditEnt] = useState<Entity | 'new' | null>(null)
+  const [editMove, setEditMove] = useState<WealthMove | 'transfer' | 'yield' | null>(null)
 
   const safe = data.positions.filter((p) => POSITION_TYPES[p.type].safe).reduce((a, p) => a + p.balance, 0)
   const invest = data.positions.filter((p) => !POSITION_TYPES[p.type].safe).reduce((a, p) => a + p.balance, 0)
@@ -35,14 +40,74 @@ export function WealthPage() {
   )
 
   const entities = [...data.entities].sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name))
+  const entName = new Map(data.entities.map((e) => [e.id, e.name]))
+  const posName = (p: Position) => {
+    const ent = entName.get(p.entity_id) ?? ''
+    const what = p.label || POSITION_TYPES[p.type].label
+    return ent && ent !== what ? `${ent} · ${what}` : what
+  }
+
+  // ¿Están todos los saldos a la misma fecha? Si no, el total mezcla fechas y no es fiable.
+  const fresh = wealthFreshness(data.positions)
+  const staleIds = new Set(fresh.stale.map((p) => p.id))
+
+  /** "Lo tengo todo al día": copia el último saldo de cada cuenta atrasada a la fecha de hoy */
+  async function markAllUpToDate() {
+    const day = today()
+    const behind = behindDate(data.positions, day)
+    if (!behind.length) return
+    const ok = await confirm({
+      title: '¿Tienes todo al día?',
+      message: (
+        <>
+          <p>Si estos saldos <b>siguen igual hoy</b>, los pondré a fecha de hoy ({shortDate(day)}) con el mismo importe:</p>
+          <ul className="mt-2 max-h-48 space-y-1 overflow-y-auto">
+            {behind.map((p) => (
+              <li key={p.id} className="flex justify-between gap-2 rounded-lg bg-slate-50 px-3 py-1.5 dark:bg-slate-800/60">
+                <span className="min-w-0 truncate">{posName(p)} <span className="muted">({shortDate(p.updated_at)})</span></span>
+                <span className="shrink-0 tabular-nums">{money(p.balance)}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 muted">Si alguno ha cambiado, cancela y actualízalo a mano.</p>
+        </>
+      ),
+      confirmLabel: 'Sí, todo al día',
+    })
+    if (!ok) return
+    const before = behind.map((p) => ({ id: p.id, updated_at: p.updated_at }))
+    let created: string[] = []
+    await run(async () => {
+      for (const p of behind) await db.update('positions', p.id, { updated_at: day })
+      created = (await db.insert('snapshots', behind.map((p) => ({ position_id: p.id, date: day, balance: p.balance })))).map((s) => s.id)
+    })
+    notify(`${behind.length === 1 ? '1 saldo puesto' : `${behind.length} saldos puestos`} a fecha de hoy`, () =>
+      run(async () => {
+        for (const id of created) await db.remove('snapshots', id)
+        for (const b of before) await db.update('positions', b.id, { updated_at: b.updated_at })
+      }),
+    )
+  }
 
   return (
     <div className="space-y-4">
       <PageHeader title="Patrimonio" right={<button className="btn-ghost py-2 text-sm" onClick={() => setEditEnt('new')}><Plus size={16} /> Entidad</button>} />
 
       <div className="card bg-linear-to-br from-indigo-600 to-violet-600 text-white ring-0">
-        <div className="text-sm opacity-80">Patrimonio total</div>
-        <div className="text-3xl font-bold tabular-nums">{money(total)}</div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm opacity-80">Patrimonio total</span>
+          {fresh.latest && (fresh.upToDate ? (
+            <span className="flex items-center gap-1 rounded-full bg-emerald-400/25 px-2 py-0.5 text-xs font-semibold">
+              <CheckCircle2 size={13} /> Al día · {shortDate(fresh.latest)}
+            </span>
+          ) : (
+            <span className="flex items-center gap-1 rounded-full bg-amber-300 px-2 py-0.5 text-xs font-bold text-amber-950">
+              <AlertTriangle size={13} /> Desactualizado
+            </span>
+          ))}
+        </div>
+        <div className={`text-3xl font-bold tabular-nums ${fresh.upToDate ? '' : 'opacity-60'}`}>{money(total)}</div>
+        {!fresh.upToDate && <div className="text-xs opacity-90">Mezcla saldos de fechas distintas: no es tu patrimonio real.</div>}
         <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
           <div className="rounded-xl bg-white/15 p-2.5">
             <div className="flex items-center gap-1.5 opacity-90"><ShieldCheck size={15} /> Seguro</div>
@@ -70,6 +135,48 @@ export function WealthPage() {
           ))}
         </div>
       </div>
+
+      {!fresh.upToDate && (
+        <div className="card space-y-3 bg-amber-50 ring-amber-300 dark:bg-amber-950/40 dark:ring-amber-800">
+          <div className="flex items-start gap-2">
+            <AlertTriangle size={20} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
+            <div className="min-w-0">
+              <h2 className="font-semibold">Faltan {fresh.stale.length === 1 ? '1 saldo' : `${fresh.stale.length} saldos`} por actualizar</h2>
+              <p className="text-sm muted">El más reciente es del {shortDate(fresh.latest!)}. Estos se quedaron atrás:</p>
+            </div>
+          </div>
+          <ul className="space-y-1">
+            {fresh.stale.map((p) => (
+              <li key={p.id}>
+                <button className="flex w-full items-center gap-2 rounded-lg bg-white px-3 py-2 text-left text-sm ring-1 ring-amber-200 hover:bg-amber-100 dark:bg-slate-900 dark:ring-amber-900 dark:hover:bg-slate-800" onClick={() => setEditPos(p)}>
+                  <span className="min-w-0 flex-1 truncate">{posName(p)}</span>
+                  <span className="shrink-0 text-xs font-semibold text-amber-700 dark:text-amber-400">{shortDate(p.updated_at)}</span>
+                  <span className="w-20 shrink-0 text-right tabular-nums">{money(p.balance)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <button className="btn-primary w-full" onClick={markAllUpToDate}>
+            <CalendarCheck size={18} /> ¿Tienes todo al día? Pon todo a hoy
+          </button>
+          <p className="text-xs muted">Pulsa una cuenta para poner su saldo nuevo, o el botón si ninguna ha cambiado.</p>
+        </div>
+      )}
+
+      {data.movesMissing ? (
+        data.positions.length > 0 && (
+          <p className="card text-sm muted">Para apuntar traspasos y rendimientos y ver el beneficio real de cada inversión, falta ejecutar el SQL de Patrimonio en Supabase.</p>
+        )
+      ) : (
+        data.positions.length > 0 && (
+          <div className="grid grid-cols-2 gap-2">
+            <button className="btn-primary" onClick={() => setEditMove('transfer')}><ArrowRightLeft size={18} /> Mover dinero</button>
+            <button className="btn-ghost ring-1 ring-slate-200 dark:ring-slate-700" onClick={() => setEditMove('yield')}><Coins size={18} /> Rendimiento</button>
+          </div>
+        )
+      )}
+
+      <PerformanceCard />
 
       <div className="card">
         <div className="mb-2 flex items-center justify-between">
@@ -113,42 +220,22 @@ export function WealthPage() {
 
       {entities.length === 0 && <Empty>Añade tus bancos, brókers o efectivo con el botón "Entidad".</Empty>}
       {entities.length > 0 && (
-        <div className="card divide-y divide-slate-100 p-0 dark:divide-slate-800">
-          {entities.map((e) => {
-            const pos = data.positions.filter((p) => p.entity_id === e.id)
-            const sum = pos.reduce((a, p) => a + p.balance, 0)
-            return (
-              <div key={e.id} className="px-4 py-3">
-                <div className="flex items-center gap-1">
-                  <button className="min-w-0 flex-1 text-left" onClick={() => setEditEnt(e)} aria-label={`Editar ${e.name}`}>
-                    <span className="block truncate font-semibold">{e.name}</span>
-                    {e.notes && <span className="block truncate text-xs muted">{e.notes}</span>}
-                  </button>
-                  {pos.length > 1 && <span className="mr-1 font-semibold tabular-nums">{money(sum)}</span>}
-                  <button className="rounded-lg p-1.5 text-indigo-600 hover:bg-slate-100 dark:text-indigo-400 dark:hover:bg-slate-800" onClick={() => { setPosEntity(e.id); setEditPos('new') }} aria-label={`Añadir saldo en ${e.name}`}>
-                    <Plus size={18} />
-                  </button>
-                </div>
-                {pos.length === 0 && <p className="text-xs muted">Sin saldos. Pulsa + para añadir una cuenta, ahorro o inversión.</p>}
-                <ul className="mt-1 space-y-1">
-                  {pos.map((p) => (
-                    <li key={p.id}>
-                      <button className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60" onClick={() => setEditPos(p)}>
-                        <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: POSITION_TYPES[p.type].color }} />
-                        <span className="min-w-0 flex-1 truncate text-sm">
-                          {POSITION_TYPES[p.type].label}
-                          {p.label && <span className="muted"> · {p.label}</span>}
-                        </span>
-                        <span className="text-xs muted">{shortDate(p.updated_at)}</span>
-                        <span className="w-24 text-right font-medium tabular-nums">{money(p.balance)}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )
-          })}
-        </div>
+        <>
+          <Distribution entities={entities} positions={data.positions} />
+          <div className="grid gap-3 md:grid-cols-2">
+            {entities.map((e) => (
+              <EntityCard
+                key={e.id}
+                entity={e}
+                staleIds={staleIds}
+                onEdit={() => setEditEnt(e)}
+                onAdd={() => { setPosEntity(e.id); setEditPos('new') }}
+                onPosition={(p) => setEditPos(p)}
+              />
+            ))}
+          </div>
+          <MovesList onOpen={(m) => setEditMove(m)} />
+        </>
       )}
 
       <Sheet open={!!editPos} onClose={() => setEditPos(null)} title={editPos === 'new' ? 'Nuevo saldo' : 'Actualizar saldo'}>
@@ -157,123 +244,19 @@ export function WealthPage() {
       <Sheet open={!!editEnt} onClose={() => setEditEnt(null)} title={editEnt === 'new' ? 'Nueva entidad' : 'Editar entidad'}>
         {editEnt && <EntityForm key={editEnt === 'new' ? 'new' : editEnt.id} ent={editEnt === 'new' ? null : editEnt} onDone={() => setEditEnt(null)} />}
       </Sheet>
-    </div>
-  )
-}
-
-function PositionForm({ pos, entityId, onDone }: { pos: Position | null; entityId: string; onDone: () => void }) {
-  const { data, run } = useStore()
-  const [type, setType] = useState<PositionType>(pos?.type ?? 'current')
-  const [label, setLabel] = useState(pos?.label ?? '')
-  const [balance, setBalance] = useState(pos ? String(pos.balance).replace('.', ',') : '')
-  const [date, setDate] = useState(today())
-  const [notes, setNotes] = useState(pos?.notes ?? '')
-  const [err, setErr] = useState('')
-  const history = pos ? data.snapshots.filter((s) => s.position_id === pos.id).sort((a, b) => b.date.localeCompare(a.date)) : []
-
-  async function save() {
-    const n = parseAmount(balance)
-    if (!Number.isFinite(n)) return setErr('Escribe un saldo válido')
-    await run(async () => {
-      let id = pos?.id
-      // la fecha de "última actualización" es la de la foto más reciente
-      const latest = !pos || date >= pos.updated_at
-      if (pos) await db.update('positions', pos.id, { type, label: label.trim(), notes, ...(latest ? { balance: n, updated_at: date } : {}) })
-      else id = (await db.insert('positions', [{ entity_id: entityId, type, label: label.trim(), notes, balance: n, updated_at: date }]))[0].id
-      await db.insert('snapshots', [{ position_id: id!, date, balance: n }])
-    })
-    onDone()
-  }
-
-  return (
-    <div className="space-y-3">
-      <div>
-        <span className="label">Tipo</span>
-        <div className="grid grid-cols-2 gap-2">
-          {(Object.keys(POSITION_TYPES) as PositionType[]).map((t) => (
-            <button
-              key={t}
-              onClick={() => setType(t)}
-              className={`rounded-xl px-3 py-2 text-sm font-medium ring-1 ${type === t ? 'text-white ring-transparent' : 'ring-slate-200 dark:ring-slate-800'}`}
-              style={type === t ? { background: POSITION_TYPES[t].color } : undefined}
-            >
-              {POSITION_TYPES[t].label}
-            </button>
-          ))}
-        </div>
-        <p className="mt-1 text-xs muted">{POSITION_TYPES[type].safe ? 'Dinero seguro: no fluctúa.' : 'Inversión: su valor puede subir o bajar.'} Cada vez que guardas, el saldo queda en el historial.</p>
-      </div>
-      <div>
-        <label className="label" htmlFor="plabel">Nombre (opcional)</label>
-        <input id="plabel" maxLength={60} className="input" placeholder="Ej.: Cuenta remunerada, ETF MSCI World…" value={label} onChange={(e) => setLabel(e.target.value)} />
-      </div>
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className="label" htmlFor="pbal">Saldo (€)</label>
-          <input id="pbal" className="input" inputMode="decimal" autoFocus value={balance} onChange={(e) => { setBalance(e.target.value); setErr('') }} />
-        </div>
-        <div>
-          <label className="label" htmlFor="pdate">A fecha de</label>
-          <input id="pdate" type="date" className="input" value={date} onChange={(e) => setDate(e.target.value)} />
-        </div>
-      </div>
-      <div>
-        <label className="label" htmlFor="pnotes">Notas</label>
-        <input id="pnotes" maxLength={300} className="input" value={notes} onChange={(e) => setNotes(e.target.value)} />
-      </div>
-      {err && <p className="text-sm text-rose-600">{err}</p>}
-      <div className="flex gap-2">
-        {pos && (
-          <DeleteButton label="Borrar saldo" onConfirm={async () => { await run(() => db.remove('positions', pos.id)); onDone() }} />
+      <Sheet open={!!editMove} onClose={() => setEditMove(null)} title={editMove && typeof editMove === 'object' ? (editMove.kind === 'yield' ? 'Rendimiento' : 'Traspaso') : 'Mover dinero o rendimiento'}>
+        {editMove && (
+          <MoveForm
+            key={typeof editMove === 'object' ? editMove.id : editMove}
+            move={typeof editMove === 'object' ? editMove : null}
+            kind={editMove === 'yield' ? 'yield' : 'transfer'}
+            onDone={() => setEditMove(null)}
+            notify={notify}
+          />
         )}
-        <button className="btn-primary flex-1" onClick={save}>Guardar</button>
-      </div>
-      {history.length > 0 && (
-        <div>
-          <div className="label mt-2">Historial</div>
-          <ul className="max-h-48 space-y-1 overflow-y-auto text-sm">
-            {history.map((s) => (
-              <li key={s.id} className="flex justify-between rounded-lg bg-slate-50 px-3 py-1.5 dark:bg-slate-800/60">
-                <span className="muted">{new Date(s.date + 'T12:00').toLocaleDateString('es-ES')}</span>
-                <span className="tabular-nums">{money(s.balance)}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </div>
-  )
-}
-
-function EntityForm({ ent, onDone }: { ent: Entity | null; onDone: () => void }) {
-  const { data, run } = useStore()
-  const [name, setName] = useState(ent?.name ?? '')
-  const [notes, setNotes] = useState(ent?.notes ?? '')
-  async function save() {
-    if (!name.trim()) return
-    await run(async () => {
-      if (ent) await db.update('entities', ent.id, { name: name.trim(), notes })
-      else await db.insert('entities', [{ name: name.trim(), notes, sort: data.entities.length }])
-    })
-    onDone()
-  }
-  return (
-    <div className="space-y-3">
-      <div>
-        <label className="label" htmlFor="ename">Nombre</label>
-        <input id="ename" maxLength={60} className="input" autoFocus placeholder="Ej.: Trade Republic, Efectivo…" value={name} onChange={(e) => setName(e.target.value)} />
-      </div>
-      <div>
-        <label className="label" htmlFor="enotes">Notas</label>
-        <input id="enotes" maxLength={300} className="input" value={notes} onChange={(e) => setNotes(e.target.value)} />
-      </div>
-      <div className="flex gap-2">
-        {ent && (
-          <DeleteButton label="Borrar entidad" onConfirm={async () => { await run(() => db.remove('entities', ent.id)); onDone() }} />
-        )}
-        <button className="btn-primary flex-1" onClick={save}>Guardar</button>
-      </div>
-      {ent && <p className="text-xs muted">Borrar la entidad borra también sus saldos y su historial.</p>}
+      </Sheet>
+      {confirmUi}
+      {undoUi}
     </div>
   )
 }

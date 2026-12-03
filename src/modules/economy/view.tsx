@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import { thisMonth } from '../../core/format'
+import { remember, remembered } from './remember'
 
 interface View {
   month: string
@@ -8,21 +9,6 @@ interface View {
   setEconomyId: (id: string) => void
 }
 const Ctx = createContext<View | null>(null)
-
-function remembered(k: string, def: string) {
-  try {
-    return localStorage.getItem('econom:view:' + k) ?? def
-  } catch {
-    return def
-  }
-}
-function remember(k: string, v: string) {
-  try {
-    localStorage.setItem('econom:view:' + k, v)
-  } catch {
-    /* sin almacenamiento */
-  }
-}
 
 export function ViewProvider({ children }: { children: ReactNode }) {
   const [month, setMonth] = useState(thisMonth())
